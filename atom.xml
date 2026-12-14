@@ -9,7 +9,29 @@
   <link href="https://linweiyuan.github.io/atom.xml" rel="self"/>
   <rights>All rights reserved 2026, 林伟源</rights>
   <title>林伟源的技术博客</title>
-  <updated>2026-12-12T22:33:00.000Z</updated>
+  <updated>2026-12-14T07:46:54.788Z</updated>
+  <entry>
+    <author>
+      <name>林伟源</name>
+    </author>
+    <category term="操作系统" scheme="https://linweiyuan.github.io/categories/%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F/"/>
+    <category term="Arch Linux" scheme="https://linweiyuan.github.io/tags/Arch-Linux/"/>
+    <category term="Nvidia" scheme="https://linweiyuan.github.io/tags/Nvidia/"/>
+    <category term="HDMI" scheme="https://linweiyuan.github.io/tags/HDMI/"/>
+    <content>
+      <![CDATA[<p>问题存在有一阵了：挂机太久睡眠了，屏幕再点亮的时候，刷新率会从 120Hz 掉到 30 或者 60。把线拔了重插，它又好了</p><p>网上最常见的说法是“HDMI 握手报错”，所以会不会是我的线的问题。正好手头有根 48Gbps 认证的线，换上</p><p>换线之后问题依旧，只是不是百分百复现，有时候睡醒它又自己好了</p><p>那就认真查吧</p><h1 id="先看看线够不够格"><a href="#先看看线够不够格" class="headerlink" title="先看看线够不够格"></a>先看看线够不够格</h1><p>线是 48G 认证的，但还是先看显示器自己要求什么。EDID 就在 sysfs 里：</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">edid-decode /sys/class/drm/card*-HDMI-A-1/edid</span><br></pre></td></tr></table></figure><p>关键信息两条：</p><ul><li>显示器支持 HDMI 2.1：HDMI Forum VSDB 里写着 Maximum TMDS Character Rate 600 MHz，FRL 最高 4 lane x 12 Gbps &#x3D; 48 Gbps</li><li>但 legacy 的 CTA 块里还有一个 Maximum TMDS clock 340 MHz，那是 HDMI 1.4 级别的</li></ul><p>刷新率和带宽的对应关系大概是这样：</p><table><thead><tr><th>模式</th><th>需要带宽</th><th>对应级别</th></tr></thead><tbody><tr><td>4K@120</td><td>~48 Gbps（FRL）</td><td>HDMI 2.1</td></tr><tr><td>4K@60</td><td>594 MHz TMDS</td><td>HDMI 2.0</td></tr><tr><td>4K@30</td><td>297 MHz TMDS</td><td>HDMI 1.4</td></tr></tbody></table><p>如果链路在唤醒后退到低档位，正好能解释“30 或者 60”这两档症状</p><h1 id="数据说话"><a href="#数据说话" class="headerlink" title="数据说话"></a>数据说话</h1><p>系统跑 Wayland，合成器是 umbriel。xrandr 在这个环境里不可靠，它走 XWayland，报的是虚拟分辨率，比如显示 3072x1728，实际输出是 3840x2160</p><p>真正靠得住的信息源有两个：</p><ul><li>内核的 DRM 模式列表：&#x2F;sys&#x2F;class&#x2F;drm&#x2F;card*-HDMI-A-1&#x2F;modes</li><li>umbriel 自己的日志 ~&#x2F;.cache&#x2F;umbriel&#x2F;umbriel.log，每一次 Detected modes、Requesting modeset、Modesetting with xxx 都在里面</li></ul><p>这个问题不是百分百复现，所以办法是留好现场等它出现</p><p>有天晚上挂起电脑（S3 deep 睡眠），第二天早上唤醒，果然掉了 30Hz。翻开 umbriel 日志，唤醒瞬间的现场完整地留在那里：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">01:04:15  &#x27;HDMI-A-1&#x27; connected</span><br><span class="line">01:04:15  Detected modes:</span><br><span class="line">01:04:15    3840x2160 @ 29.970 Hz</span><br><span class="line">01:04:15    3840x2160 @ 25.000 Hz</span><br><span class="line">01:04:15    3840x2160 @ 23.976 Hz</span><br><span class="line">01:04:15    2560x1440 @ 59.951 Hz</span><br><span class="line">01:04:15    1920x1080 @ 119.879 Hz</span><br><span class="line">          ...（后面省略）</span><br><span class="line">01:04:15  Modesetting with 3840x2160 @ 29.970 Hz</span><br></pre></td></tr></table></figure><p>配置里明明写着 mode &#x3D; “3840x2160@120”，但唤醒后内核暴露出来的模式列表里根本没有 4K@120 和 4K@60。umbriel 只能退而求其次，选列表里最高的 29.97Hz</p><p>注意少了什么：120、119.88、60、59.94 全没了。剩下的 4K 模式，像素时钟全部低于 340MHz，正好是 EDID 里那个 legacy HDMI 1.4 的上限。连 1440p@120（需要约 480MHz）都没了，倒是 1080p@120（297MHz）留着</p><p>模式列表不是显示器说了算的，是驱动按链路协商结果筛出来的。也就是说：唤醒的时候，驱动把 HDMI 链路谈回了 340MHz 级别，FRL 和 600MHz TMDS 全都丢了</p><h1 id="拔线对比"><a href="#拔线对比" class="headerlink" title="拔线对比"></a>拔线对比</h1><p>链路既然会降级，那逼驱动重新谈一次会怎么样？</p><p>物理上把 HDMI 线拔了重插。HPD（Hot Plug Detect）一触发，驱动完整重探测：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">01:11:37  &#x27;HDMI-A-1&#x27; disconnected</span><br><span class="line">01:11:43  &#x27;HDMI-A-1&#x27; connected</span><br><span class="line">01:11:43  Detected modes: 3840x2160 @ 60 (preferred) / 120 / 119.88 / 59.94 / 29.97 ... 7 档齐全</span><br><span class="line">01:11:43  Modesetting with 3840x2160 @ 120.000 Hz</span><br></pre></td></tr></table></figure><p>秒恢复，umbriel 还自动把配置里的 120Hz 套回去了</p><p>同一根线、同一台显示器、同一台机器：</p><ul><li>冷启动：每次都谈满</li><li>物理拔插（hotplug）：每次都谈满</li><li>睡眠唤醒（resume）：每次都掉，只是深度不一，有时 3 档有时 5 档</li></ul><p>唯一的差别是触发路径。结论已经很清楚了：线没问题，显示器没问题，驱动的恢复路径有问题</p><p>后面所有踩的坑，其实都是围绕这个结论展开的</p><h1 id="官方钩子没用"><a href="#官方钩子没用" class="headerlink" title="官方钩子没用"></a>官方钩子没用</h1><p>Arch 的 nvidia-utils 带了 nvidia-suspend.service 和 nvidia-resume.service，查了一下系统里都是 disabled，而且 system-sleep 钩子只跑 resume 不跑 suspend，状态机是半个的</p><p>把两个服务都启用，再挂起一次</p><p>服务确实跑了，日志里都有。掉档照旧。不是它</p><h1 id="换-s2idle-试试"><a href="#换-s2idle-试试" class="headerlink" title="换 s2idle 试试"></a>换 s2idle 试试</h1><p>机器支持两种睡眠模式，deep（S3）和 s2idle，恢复路径完全不同，说不定能绕开：</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cat</span> /sys/power/mem_sleep   <span class="comment"># [s2idle] deep，括号里是当前选中的</span></span><br><span class="line"><span class="built_in">echo</span> s2idle | sudo <span class="built_in">tee</span> /sys/power/mem_sleep</span><br></pre></td></tr></table></figure><p>s2idle 唤醒，掉了，但这次掉到 60Hz。模式列表变成 5 档：4K@60 还在，只丢了 120 和 119.88 两档 FRL 的</p><p>正好是之前遇到的“30 或者 60”两种症状之一：</p><ul><li>退到 600MHz TMDS（HDMI 2.0 级别）：4K@60</li><li>退到 340MHz（HDMI 1.4 级别）：4K@30</li></ul><p>而且退化深度不完全确定，有一次 s2idle 又掉到了 3 档。s2idle 也没救成</p><h1 id="上游有个-PR"><a href="#上游有个-PR" class="headerlink" title="上游有个 PR"></a>上游有个 PR</h1><p>搜了一圈同病相怜的，NVIDIA&#x2F;open-gpu-kernel-modules 仓库里：</p><ul><li>Issue #1204：sink 电源循环之后重探测把 FRL 能力清零，594MHz 以上的高刷模式全被剪掉，只剩 4K@60 直到重启</li><li>PR #1505（作者 ioquatix，分支正好基于 620.85.02）：加了几个默认关闭的 opt-in 参数，frl_train_backoff_ms（训练重试之间加间隔）、frl_train_timeout_ms（对训练过的 sink 每 250ms 耐心重试）、frl_caps_retention（EDID 没变就保留上次评估成功的 FRL 能力），外加丢链自动重训练</li></ul><p>机制描述和我们的症状对得上：sink 唤醒后需要大约 2 秒才能接受 FRL 训练，stock 驱动的 6 次重试全挤在几毫秒内跑完，全失败，能力清零，模式被剪。作者在自家三星显示器上验证过，21 个 S3 挂起&#x2F;恢复循环全部自动恢复</p><p>Issue 作者测过的 force_frl_rate 参数也在我机器上试了（设为 1，强制最高 FRL）。挂起恢复照掉，那次还掉到了 3 档。这个参数只影响 hotplug 重探测，对挂起路径无效</p><h1 id="编了个模块自己试"><a href="#编了个模块自己试" class="headerlink" title="编了个模块自己试"></a>编了个模块自己试</h1><p>机器条件都齐：Secure Boot 关着，gcc&#x2F;make&#x2F;git 都有，linux-headers 版本和运行内核精确匹配</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">sudo pacman -S linux-headers</span><br><span class="line">git <span class="built_in">clone</span> --depth 1 --branch frl-wake-fix https://github.com/ioquatix/open-gpu-kernel-modules.git</span><br><span class="line"><span class="built_in">cd</span> open-gpu-kernel-modules</span><br><span class="line">make modules -j$(<span class="built_in">nproc</span>)</span><br></pre></td></tr></table></figure><p>编出来之后，备份官方模块，压缩放进 &#x2F;lib&#x2F;modules&#x2F;$(uname -r)&#x2F;extramodules&#x2F;，depmod -a，然后写参数：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">options nvidia_modeset frl_train_backoff_ms=500 frl_train_timeout_ms=10000 frl_caps_retention=1</span><br></pre></td></tr></table></figure><p>重启，参数生效，冷启动 120Hz 照常。再挂起（deep）</p><p>唤醒之后，兜底从 30Hz 变成了 60Hz，但 FRL 那两档还是没了</p><p>真正说明问题的是内核日志：唤醒之后，一条 FRL 训练相关的日志都没有。没有重试记录，也没有”训练失败”的警告</p><p>也就是说，在我们的 resume 路径上，驱动压根没有尝试 FRL 训练。PR 里写的重试、超时逻辑根本没有机会执行。frl_caps_retention&#x3D;Y 也没保住模式列表</p><p>PR 治的是”训练了但 sink 没准备好而失败”，我们的病是”根本没去训练”。药不对症</p><h1 id="DDC-软件拔线"><a href="#DDC-软件拔线" class="headerlink" title="DDC 软件拔线"></a>DDC 软件拔线</h1><p>既然物理 HPD 是唯一可靠的触发方式，那就试试能不能用软件模拟”拔线”</p><p>装了 ddcutil，显示器的 DDC&#x2F;CI 响应很好：</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">sudo ddcutil detect</span><br><span class="line">sudo ddcutil capabilities   <span class="comment"># 有 VCP 60 (Input Source) 和 VCP D6 (Power mode)</span></span><br></pre></td></tr></table></figure><p>D6 支持三个值：01&#x3D;开、04&#x3D;断电、05&#x3D;只写的关屏命令。60 可以切输入源（HDMI-1&#x2F;HDMI-2）</p><p>实验一：DDC 断电，等 4 秒，再上电。命令被显示器接受了，但 GPU 这边零事件：HPD 没拉低，模式列表纹丝不动</p><p>实验二：输入源 HDMI-1 切到 HDMI-2 再切回来。一样，零事件</p><p>Dell 的”软断电”只关面板和 scaler，端口逻辑还活着，HPD 全程保持。驱动没有机会重新协商。软件模拟拔线，此路不通</p><p>（我这台是傻多戴的 Dell S2725QC，27 寸 4K）</p><h1 id="电源键才是物理拔线"><a href="#电源键才是物理拔线" class="headerlink" title="电源键才是物理拔线"></a>电源键才是物理拔线</h1><p>挂了个每秒检查 connector 状态的监视器，然后去按显示器的实体电源键</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">11:53:30  status=connected     modes4K=5</span><br><span class="line">11:54:09  status=DISCONNECTED  modes4K=0   ← 按键关闭</span><br><span class="line">11:54:17  status=connected     modes4K=7   ← 重新上电</span><br></pre></td></tr></table></figure><p>实体电源键会拉低 HPD！重新上电后完整重谈判，7 档全回来了，umbriel 自动套用 120Hz</p><p>所以最终的解决办法是：遇到掉档，显示器电源键关一下再开，5 秒满血，不用再去拔线，导致再插上去的时候薛定谔量子纠缠找不到接口</p><p>顺带这也再次证明显示器是无辜的：真实断电重上电时，它的 HPD 行为和重谈判表现完全正常。问题始终在驱动侧</p><h1 id="回滚"><a href="#回滚" class="headerlink" title="回滚"></a>回滚</h1><p>查完面临一个选择：自制模块留着还是回滚？</p><p>自制模块的实际收益：一次 FRL 训练都没救回来。唯一那次兜底从 30 变 60 也无法归因，这问题本身深浅就是随机的，不带自制模块也出现过 5 档</p><p>而且有个真实的雷：&#x2F;etc&#x2F;modprobe.d 里配着 frl_* 参数，将来 pacman 一更新 nvidia-open，官方模块覆盖回来，不认识这三个参数，modprobe 直接拒绝加载，下次重启就是黑屏无显示</p><p>所以回滚了</p><h1 id="结论"><a href="#结论" class="headerlink" title="结论"></a>结论</h1><p>整个问题的链条：</p><ol><li>显示器是 4K@120，需要 HDMI 2.1 FRL（约 48Gbps）</li><li>系统睡眠（S3 或 s2idle）后恢复，驱动重新探测 HDMI 链路</li><li>resume 路径上驱动跳过了 FRL 评估，链路退到低档 TMDS（340MHz 或 600MHz）</li><li>模式列表按链路能力筛选，超过阈值的高刷档位全部消失</li><li>合成器配置的 120Hz 不在列表里，只能退到 30&#x2F;60</li><li>之后没有热插拔事件，驱动不会再探测，一直卡到手动触发 HPD</li></ol><p>根因是 nvidia-open 驱动恢复路径的 bug。线和显示器都是无辜的。至于怎么彻底修复，没有继续深挖，水很深，越来越看不懂了</p>]]>
+    </content>
+    <id>https://linweiyuan.github.io/2026/12/13/%E4%B8%80%E6%AC%A1-HDMI-%E7%9D%A1%E7%9C%A0%E5%94%A4%E9%86%92%E5%90%8E%E5%88%B7%E6%96%B0%E7%8E%87%E6%8E%89%E6%A1%A3%E7%9A%84%E9%97%AE%E9%A2%98%E6%8E%92%E6%9F%A5.html</id>
+    <link href="https://linweiyuan.github.io/2026/12/13/%E4%B8%80%E6%AC%A1-HDMI-%E7%9D%A1%E7%9C%A0%E5%94%A4%E9%86%92%E5%90%8E%E5%88%B7%E6%96%B0%E7%8E%87%E6%8E%89%E6%A1%A3%E7%9A%84%E9%97%AE%E9%A2%98%E6%8E%92%E6%9F%A5.html"/>
+    <published>2026-12-13T04:05:00.000Z</published>
+    <summary>
+      <![CDATA[<p>问题存在有一阵了：挂机太久睡眠了，屏幕再点亮的时候，刷新率会从 120Hz 掉到 30 或者 60。把线拔了重插，它又好了</p>
+<p>网上最常见的说法是“HDMI 握手报错”，所以会不会是我的线的问题。正好手头有根 48Gbps 认证的线，换上</p>
+<p>换线之后问]]>
+    </summary>
+    <title>一次 HDMI 睡眠唤醒后刷新率掉档的问题排查</title>
+    <updated>2026-12-14T07:46:54.788Z</updated>
+  </entry>
   <entry>
     <author>
       <name>林伟源</name>
@@ -51,7 +73,7 @@
       <![CDATA[<p>书接上回 <a href="https://linweiyuan.github.io/2022/11/25/%E8%99%9A%E6%8B%9F%E6%9C%BA%E6%98%BE%E5%8D%A1%E7%9B%B4%E9%80%9A-PCI-passthrough-via]]>
     </summary>
     <title>一次 KVM 游戏掉到 2 FPS 的问题排查</title>
-    <updated>2026-12-13T12:11:51.179Z</updated>
+    <updated>2026-12-14T07:46:54.788Z</updated>
   </entry>
   <entry>
     <author>
@@ -73,7 +95,7 @@
 <p>但是，我的 Steam 是安装在虚拟机 Wind]]>
     </summary>
     <title>Sunshine + Moonlight</title>
-    <updated>2026-12-13T12:11:51.177Z</updated>
+    <updated>2026-12-14T07:46:54.786Z</updated>
   </entry>
   <entry>
     <author>
@@ -93,7 +115,7 @@
 <figure class="highlight bash"><table><tr><td class="gu]]>
     </summary>
     <title>一次 polkit 包升级导致的滚挂问题</title>
-    <updated>2026-12-13T12:11:51.179Z</updated>
+    <updated>2026-12-14T07:46:54.788Z</updated>
   </entry>
   <entry>
     <author>
@@ -112,7 +134,7 @@
       <![CDATA[<p><a href="https://linweiyuan.github.io/2024/12/22/Arch-Linux-%E5%AE%89%E8%A3%85-Kubernetes-%E7%9A%84%E5%87%A0%E7%A7%8D%E5%A7%BF%E5%8A%BF.h]]>
     </summary>
     <title>连接本地 Kubernetes 服务的一种方式</title>
-    <updated>2026-12-13T12:11:51.209Z</updated>
+    <updated>2026-12-14T07:46:54.806Z</updated>
   </entry>
   <entry>
     <author>
@@ -132,7 +154,7 @@
 <h3 id="（可选）提高效率"><a href="#（可选）提高效率" class="headerlink"]]>
     </summary>
     <title>Arch Linux 安装 Kubernetes 的几种姿势</title>
-    <updated>2026-12-13T12:11:51.145Z</updated>
+    <updated>2026-12-14T07:46:54.763Z</updated>
   </entry>
   <entry>
     <author>
@@ -153,7 +175,7 @@
 <li>查看系统升级日志 <code>/var/log/pacman.log</code>，发现确实是相关的组件升级了个大版本 <code>[2024-10-06T22:22:37+0800] [ALPM] upgr]]>
     </summary>
     <title>Arch Linux 升级 picom 黑屏解决</title>
-    <updated>2026-12-13T12:11:51.144Z</updated>
+    <updated>2026-12-14T07:46:54.763Z</updated>
   </entry>
   <entry>
     <author>
@@ -174,7 +196,7 @@
 <figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</]]>
     </summary>
     <title>IDEA 社区版滚挂</title>
-    <updated>2026-12-13T12:11:51.149Z</updated>
+    <updated>2026-12-14T07:46:54.767Z</updated>
   </entry>
   <entry>
     <author>
@@ -196,7 +218,7 @@
 <li>安装 <code>ollama</code>，这里选择了 <c]]>
     </summary>
     <title>Ollama 测试</title>
-    <updated>2026-12-13T12:11:51.153Z</updated>
+    <updated>2026-12-14T07:46:54.769Z</updated>
   </entry>
   <entry>
     <author>
@@ -217,7 +239,7 @@
 <p><img src="/2024/07/20/%E5%8F%82%E5%8A%A0%E4%B8%80%E4%B]]>
     </summary>
     <title>参加一个 Rust 活动</title>
-    <updated>2026-12-13T12:11:51.181Z</updated>
+    <updated>2026-12-14T07:46:54.789Z</updated>
   </entry>
   <entry>
     <author>
@@ -238,7 +260,7 @@
 <figure class="highlight xml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br>]]>
     </summary>
     <title>QEMU/KVM 盗贼之海虚拟机检测绕过</title>
-    <updated>2026-12-13T12:11:51.174Z</updated>
+    <updated>2026-12-14T07:46:54.784Z</updated>
   </entry>
   <entry>
     <author>
@@ -261,7 +283,7 @@
 <p>因为这个查询除了其他可空条件外，有个必填的两个参数是开始时间和结束时间，而这个时间段，如果是当月（30]]>
     </summary>
     <title>一次使用 AWS 服务的心路历程</title>
-    <updated>2026-12-13T12:11:51.179Z</updated>
+    <updated>2026-12-14T07:46:54.788Z</updated>
   </entry>
   <entry>
     <author>
@@ -280,7 +302,7 @@
       <![CDATA[<p>官方简介：<a href="https://stability.ai/news/introducing-stable-code-instruct-3b">https://stability.ai/news/introducing-stable-code-instruct-3]]>
     </summary>
     <title>Stable Code Instruct 3B 本地部署</title>
-    <updated>2026-12-13T12:11:51.174Z</updated>
+    <updated>2026-12-14T07:46:54.784Z</updated>
   </entry>
   <entry>
     <author>
@@ -300,7 +322,7 @@
 <p>打开<code>chrome://flags</code>，将 <code>Chrome WebUI Re]]>
     </summary>
     <title>Chrome 新版 UI 回滚</title>
-    <updated>2026-12-13T12:11:51.148Z</updated>
+    <updated>2026-12-14T07:46:54.766Z</updated>
   </entry>
   <entry>
     <author>
@@ -321,7 +343,7 @@
 <p>可选：<a href="https://linweiyuan.github.io/2017/08/22/Arch-Linux%E5%BC%80%E5%90%AFBBR-%E9%87%8D%E5%90%AF%E4%B8%8D%E5%A]]>
     </summary>
     <title>Caddy + WebSocket + V2Ray</title>
-    <updated>2026-12-13T12:11:51.146Z</updated>
+    <updated>2026-12-14T07:46:54.764Z</updated>
   </entry>
   <entry>
     <author>
@@ -341,7 +363,7 @@
 <p>Arch Linux：6.6.4-arch1-1<br>Python：3.11.6<br>Nvidia：545.29.06<br>CUDA：12.3<br>GPU：NVIDIA GeForce RTX 3060 Ti<br>]]>
     </summary>
     <title>ChatGLM2-6B-INT4 本地部署</title>
-    <updated>2026-12-13T12:11:51.146Z</updated>
+    <updated>2026-12-14T07:46:54.764Z</updated>
   </entry>
   <entry>
     <author>
@@ -362,7 +384,7 @@
 <p>因]]>
     </summary>
     <title>QEMU下 Win10 硬盘动态扩容</title>
-    <updated>2026-12-13T12:11:51.174Z</updated>
+    <updated>2026-12-14T07:46:54.784Z</updated>
   </entry>
   <entry>
     <author>
@@ -380,7 +402,7 @@
       <![CDATA[<p>在前面显卡直通文章介绍过通过 KVM + QEMU 直通显卡使用 Windows 系统的场景，当一个系统安装好后，其实可以将原始硬盘 <code>win10.qcow2</code> 备份下来（类似 Ghost），这样当重装 Arch Linux 的时候，不用重新配置 Wi]]>
     </summary>
     <title>删除 Win10 的网络x</title>
-    <updated>2026-12-13T12:11:51.181Z</updated>
+    <updated>2026-12-14T07:46:54.789Z</updated>
   </entry>
   <entry>
     <author>
@@ -399,25 +421,6 @@
       <![CDATA[<p>比如我有两个相同的 U 盘要直通过去，如果通过 virt-manager 直接操作，会提示这个错误 <code>Unable to add device: XML error: Hostdev already exists in the domain configurati]]>
     </summary>
     <title>QEMU 多 USB 设备直通</title>
-    <updated>2026-12-13T12:11:51.174Z</updated>
-  </entry>
-  <entry>
-    <author>
-      <name>林伟源</name>
-    </author>
-    <category term="操作系统" scheme="https://linweiyuan.github.io/categories/%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F/"/>
-    <category term="Arch Linux" scheme="https://linweiyuan.github.io/tags/Arch-Linux/"/>
-    <category term="Nvidia" scheme="https://linweiyuan.github.io/tags/Nvidia/"/>
-    <content>
-      <![CDATA[<p>书接上回 <a href="https://linweiyuan.github.io/2022/11/25/%E8%99%9A%E6%8B%9F%E6%9C%BA%E6%98%BE%E5%8D%A1%E7%9B%B4%E9%80%9A-PCI-passthrough-via-OVMF.html">虚拟机显卡直通 (PCI passthrough via OVMF)</a></p><hr><h1 id="系统准备"><a href="#系统准备" class="headerlink" title="系统准备"></a>系统准备</h1><p>现在的台式机 CPU，动不动就不带核显，但那个是插着电源线的，不用考虑如何省电</p><p>而现在的笔记本，动不动就是核显加独显，并且 BIOS 里不一定带独显开关。这就造成了一种困扰：我现在没有玩游戏或其他用显卡的需求，只是写写代码，然而刚好在外面没插电，这样独显就还一直是通着电的状态，电池本来能用 5 小时，现在 3 小时就没电了。所以，有没有一种方法，可以在 BIOS 不支持独显开关的情况下，按需关掉或者开启独显？</p><p>答案是有，并且有很多种方案。但是这里按照我的个人喜好，只介绍 <a href="https://github.com/bayasdev/envycontrol">EnvyControl</a> 这一种（其他的我试过，水土不服）</p><hr><p>Arch Linux 安装完成后，默认是用的开源驱动 <code>nouveau</code>，网上说官方的闭源驱动性能更好，那么首先就给系统装上闭源驱动</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo pacman -S nvidia</span><br></pre></td></tr></table></figure><p>然后你可以配置一些钩子，让系统自动重新生成初始化内存镜像，或者简单粗暴地手动生成</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo mkinitcpio -p linux</span><br></pre></td></tr></table></figure><p>上面的命令是基于当前最新 Linux 内核的，如果你用的是其他内核或者自定义内核，那么则自己按需修改</p><p>然后重启系统，显卡驱动就算安装完成了</p><p>接着就是重头戏，安装 <code>envycontrol</code>，但是这个包只在 <code>AUR</code> 里，所以需要通过 <code>yay</code> 或者其他工具进行安装</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">yay -S envycontrol</span><br></pre></td></tr></table></figure><hr><h1 id="核显-独显"><a href="#核显-独显" class="headerlink" title="核显 + 独显"></a>核显 + 独显</h1><p>默认情况下，当前模式是核显 + 独显（至少我自己的笔记本是这样），或者可以通过下面命令切换（每次切换都要重启系统，这个很好理解，因为有时要拉黑一些驱动和修改 <code>udev</code> 规则）</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo envycontrol -s hybrid</span><br></pre></td></tr></table></figure><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/envycontrol_hybrid.png"></p><p>如何测试当前显卡使用情况？可以查看 <code>glxinfo</code> 的输出信息</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">glxinfo | grep <span class="string">&quot;OpenGL renderer&quot;</span></span><br></pre></td></tr></table></figure><p>比如我的笔记本输出如下内容</p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/glxinfo_intel.png"></p><hr><p>既然说核显 + 独显都是通电的，怎么确认呢？</p><p>多种方法，比如 <code>lspci</code>，不过这个输出多少会让人眼花缭乱，所以这里用人看的一目了然的方法 <code>neofetch</code></p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/neofetch_intel_nvidia.png"></p><p>这里很明显看到核显和独显都是在线的</p><p>但是用 <code>nvidia-smi</code> 会发现，是没有任何进程在用独显的</p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/nvidia_smi_no_processes.png"></p><p>但是也可以看到功耗是有的，虽然不多，但是细水长流</p><hr><p>那么既然独显在线，又没人用，还用着电，浪费就浪费在这里了</p><p>所以在核显 + 独显（也叫 <code>hybrid</code>）模式，默认是使用核显的，但是独显也通电，当你想用的时候就可以通过一些另外的方式用，比如 <code>prime-run</code>，安装也很简单</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo pacman -S nvidia-prime</span><br></pre></td></tr></table></figure><p>这个时候在需要使用独显的程序或者命令前加 <code>prime-run</code>，就可以用到独显，比如上面的改成这样</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">prime-run glxinfo | grep <span class="string">&quot;OpenGL renderer string&quot;</span></span><br></pre></td></tr></table></figure><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/prime_run_glxinfo.png"></p><p>这样就能按需使用独显</p><h1 id="独显"><a href="#独显" class="headerlink" title="独显"></a>独显</h1><p>比如当前插着电，或者就是想要更高性能的表现，则可以切换为独显模式</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo envycontrol -s nvidia</span><br></pre></td></tr></table></figure><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/envycontrol_nvidia.png"></p><p>这个时候直接执行 <code>glxinfo</code> （带 <code>prime-run</code> 或者不带都一样），则会提示目前正在使用的是独显</p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/glxinfo_nvidia.png"></p><p>并且会看到也有进程使用独显了（如果这个时候使用 <code>neofetch</code>，核显也是会有的，因为它有其他工作要做，比如设置屏幕亮度之类的）</p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/nvidia_smi_processes.png"></p><p>没意外的话，所有新进程都用独显</p><h1 id="核显"><a href="#核显" class="headerlink" title="核显"></a>核显</h1><p>这个就是文章一开头的场景，切换命令如下</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo envycontrol -s integrated</span><br></pre></td></tr></table></figure><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/envycontrol_integrated.png"></p><p>这个时候执行 <code>neofetch</code> 则看不到独显了，也就是不通电了</p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/neofetch_nvidia.png"></p><p>那么执行 <code>glxinfo</code> 当然显示核显了</p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/glxinfo_integrated.png"></p><p>如果执行独显相关的 <code>prime-run</code> 或者 <code>nvidia-smi</code> 则肯定报错了</p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/prime_run_error.png"></p><p><img src="/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE/nvidia_smi_error.png"></p>]]>
-    </content>
-    <id>https://linweiyuan.github.io/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE.html</id>
-    <link href="https://linweiyuan.github.io/2023/09/23/Arch-Linux-%E5%A4%9A%E6%98%BE%E5%8D%A1%E5%88%87%E6%8D%A2%E9%85%8D%E7%BD%AE.html"/>
-    <published>2023-09-23T12:05:10.000Z</published>
-    <summary>
-      <![CDATA[<p>书接上回 <a href="https://linweiyuan.github.io/2022/11/25/%E8%99%9A%E6%8B%9F%E6%9C%BA%E6%98%BE%E5%8D%A1%E7%9B%B4%E9%80%9A-PCI-passthrough-via]]>
-    </summary>
-    <title>Arch Linux 多显卡切换配置</title>
-    <updated>2026-12-13T12:11:51.144Z</updated>
+    <updated>2026-12-14T07:46:54.784Z</updated>
   </entry>
 </feed>
