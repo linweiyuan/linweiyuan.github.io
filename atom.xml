@@ -9,7 +9,7 @@
   <link href="https://linweiyuan.github.io/atom.xml" rel="self"/>
   <rights>All rights reserved 2026, 林伟源</rights>
   <title>林伟源的技术博客</title>
-  <updated>2026-12-23T05:11:54.863Z</updated>
+  <updated>2026-12-24T05:18:18.876Z</updated>
   <entry>
     <author>
       <name>林伟源</name>
@@ -30,7 +30,7 @@
 <p>换线之后问]]>
     </summary>
     <title>一次 HDMI 睡眠唤醒后刷新率掉档的问题排查</title>
-    <updated>2026-12-23T05:11:54.863Z</updated>
+    <updated>2026-12-24T05:18:18.876Z</updated>
   </entry>
   <entry>
     <author>
@@ -73,7 +73,7 @@
       <![CDATA[<p>书接上回 <a href="https://linweiyuan.github.io/2022/11/25/%E8%99%9A%E6%8B%9F%E6%9C%BA%E6%98%BE%E5%8D%A1%E7%9B%B4%E9%80%9A-PCI-passthrough-via]]>
     </summary>
     <title>一次 KVM 游戏掉到 2 FPS 的问题排查</title>
-    <updated>2026-12-23T05:11:54.863Z</updated>
+    <updated>2026-12-24T05:18:18.876Z</updated>
   </entry>
   <entry>
     <author>
@@ -95,7 +95,7 @@
 <p>但是，我的 Steam 是安装在虚拟机 Wind]]>
     </summary>
     <title>Sunshine + Moonlight</title>
-    <updated>2026-12-23T05:11:54.860Z</updated>
+    <updated>2026-12-24T05:18:18.873Z</updated>
   </entry>
   <entry>
     <author>
@@ -115,7 +115,7 @@
 <figure class="highlight bash"><table><tr><td class="gu]]>
     </summary>
     <title>一次 polkit 包升级导致的滚挂问题</title>
-    <updated>2026-12-23T05:11:54.863Z</updated>
+    <updated>2026-12-24T05:18:18.876Z</updated>
   </entry>
   <entry>
     <author>
@@ -134,7 +134,7 @@
       <![CDATA[<p><a href="https://linweiyuan.github.io/2024/12/22/Arch-Linux-%E5%AE%89%E8%A3%85-Kubernetes-%E7%9A%84%E5%87%A0%E7%A7%8D%E5%A7%BF%E5%8A%BF.h]]>
     </summary>
     <title>连接本地 Kubernetes 服务的一种方式</title>
-    <updated>2026-12-23T05:11:54.889Z</updated>
+    <updated>2026-12-24T05:18:18.901Z</updated>
   </entry>
   <entry>
     <author>
@@ -154,7 +154,7 @@
 <h3 id="（可选）提高效率"><a href="#（可选）提高效率" class="headerlink"]]>
     </summary>
     <title>Arch Linux 安装 Kubernetes 的几种姿势</title>
-    <updated>2026-12-23T05:11:54.830Z</updated>
+    <updated>2026-12-24T05:18:18.841Z</updated>
   </entry>
   <entry>
     <author>
@@ -175,7 +175,7 @@
 <li>查看系统升级日志 <code>/var/log/pacman.log</code>，发现确实是相关的组件升级了个大版本 <code>[2024-10-06T22:22:37+0800] [ALPM] upgr]]>
     </summary>
     <title>Arch Linux 升级 picom 黑屏解决</title>
-    <updated>2026-12-23T05:11:54.828Z</updated>
+    <updated>2026-12-24T05:18:18.840Z</updated>
   </entry>
   <entry>
     <author>
@@ -196,7 +196,7 @@
 <figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</]]>
     </summary>
     <title>IDEA 社区版滚挂</title>
-    <updated>2026-12-23T05:11:54.837Z</updated>
+    <updated>2026-12-24T05:18:18.848Z</updated>
   </entry>
   <entry>
     <author>
@@ -218,7 +218,7 @@
 <li>安装 <code>ollama</code>，这里选择了 <c]]>
     </summary>
     <title>Ollama 测试</title>
-    <updated>2026-12-23T05:11:54.841Z</updated>
+    <updated>2026-12-24T05:18:18.852Z</updated>
   </entry>
   <entry>
     <author>
@@ -239,7 +239,7 @@
 <p><img src="/2024/07/20/%E5%8F%82%E5%8A%A0%E4%B8%80%E4%B]]>
     </summary>
     <title>参加一个 Rust 活动</title>
-    <updated>2026-12-23T05:11:54.864Z</updated>
+    <updated>2026-12-24T05:18:18.877Z</updated>
   </entry>
   <entry>
     <author>
@@ -260,7 +260,7 @@
 <figure class="highlight xml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br>]]>
     </summary>
     <title>QEMU/KVM 盗贼之海虚拟机检测绕过</title>
-    <updated>2026-12-23T05:11:54.858Z</updated>
+    <updated>2026-12-24T05:18:18.870Z</updated>
   </entry>
   <entry>
     <author>
@@ -283,7 +283,7 @@
 <p>因为这个查询除了其他可空条件外，有个必填的两个参数是开始时间和结束时间，而这个时间段，如果是当月（30]]>
     </summary>
     <title>一次使用 AWS 服务的心路历程</title>
-    <updated>2026-12-23T05:11:54.863Z</updated>
+    <updated>2026-12-24T05:18:18.876Z</updated>
   </entry>
   <entry>
     <author>
@@ -302,7 +302,7 @@
       <![CDATA[<p>官方简介：<a href="https://stability.ai/news/introducing-stable-code-instruct-3b">https://stability.ai/news/introducing-stable-code-instruct-3]]>
     </summary>
     <title>Stable Code Instruct 3B 本地部署</title>
-    <updated>2026-12-23T05:11:54.858Z</updated>
+    <updated>2026-12-24T05:18:18.871Z</updated>
   </entry>
   <entry>
     <author>
@@ -322,7 +322,7 @@
 <p>打开<code>chrome://flags</code>，将 <code>Chrome WebUI Re]]>
     </summary>
     <title>Chrome 新版 UI 回滚</title>
-    <updated>2026-12-23T05:11:54.835Z</updated>
+    <updated>2026-12-24T05:18:18.846Z</updated>
   </entry>
   <entry>
     <author>
@@ -343,7 +343,7 @@
 <p>可选：<a href="https://linweiyuan.github.io/2017/08/22/Arch-Linux%E5%BC%80%E5%90%AFBBR-%E9%87%8D%E5%90%AF%E4%B8%8D%E5%A]]>
     </summary>
     <title>Caddy + WebSocket + V2Ray</title>
-    <updated>2026-12-23T05:11:54.832Z</updated>
+    <updated>2026-12-24T05:18:18.843Z</updated>
   </entry>
   <entry>
     <author>
@@ -363,7 +363,7 @@
 <p>Arch Linux：6.6.4-arch1-1<br>Python：3.11.6<br>Nvidia：545.29.06<br>CUDA：12.3<br>GPU：NVIDIA GeForce RTX 3060 Ti<br>]]>
     </summary>
     <title>ChatGLM2-6B-INT4 本地部署</title>
-    <updated>2026-12-23T05:11:54.832Z</updated>
+    <updated>2026-12-24T05:18:18.843Z</updated>
   </entry>
   <entry>
     <author>
@@ -384,7 +384,7 @@
 <p>因]]>
     </summary>
     <title>QEMU下 Win10 硬盘动态扩容</title>
-    <updated>2026-12-23T05:11:54.858Z</updated>
+    <updated>2026-12-24T05:18:18.870Z</updated>
   </entry>
   <entry>
     <author>
@@ -402,7 +402,7 @@
       <![CDATA[<p>在前面显卡直通文章介绍过通过 KVM + QEMU 直通显卡使用 Windows 系统的场景，当一个系统安装好后，其实可以将原始硬盘 <code>win10.qcow2</code> 备份下来（类似 Ghost），这样当重装 Arch Linux 的时候，不用重新配置 Wi]]>
     </summary>
     <title>删除 Win10 的网络x</title>
-    <updated>2026-12-23T05:11:54.864Z</updated>
+    <updated>2026-12-24T05:18:18.877Z</updated>
   </entry>
   <entry>
     <author>
@@ -421,6 +421,6 @@
       <![CDATA[<p>比如我有两个相同的 U 盘要直通过去，如果通过 virt-manager 直接操作，会提示这个错误 <code>Unable to add device: XML error: Hostdev already exists in the domain configurati]]>
     </summary>
     <title>QEMU 多 USB 设备直通</title>
-    <updated>2026-12-23T05:11:54.858Z</updated>
+    <updated>2026-12-24T05:18:18.870Z</updated>
   </entry>
 </feed>
